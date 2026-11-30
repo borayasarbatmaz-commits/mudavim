@@ -38,7 +38,7 @@ export function keysAround(lat, lon, radiusM = 2000, max = 36) {
   return keys.slice(0, max).map(([a, b]) => `${a}_${b}`);
 }
 
-export function keysInBounds(s, w, n, e, max = 30) {
+export function keysInBounds(s, w, n, e, max = 16) {
   const lat = (s + n) / 2;
   const lon = (w + e) / 2;
   const r = Math.max(800, Math.min(6000, ((n - s) * 111000) / 2 + 300));

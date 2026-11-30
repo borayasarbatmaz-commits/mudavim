@@ -18,10 +18,15 @@ for perm in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION CAMERA; do adb shell pm 
 adb shell settings put secure location_mode 3 || true
 adb emu geo fix 29.3955 40.7735 || true
 adb logcat -c
-sleep 20
-$UI anr; $UI anr
-adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1
-sleep 30
+# Yavaş emülatörde sistem arayüzü yerleşsin
+sleep 45
+$UI anr; $UI anr; $UI anr
+for i in 1 2 3; do
+  adb shell am start -W -n $PKG/.MainActivity && sleep 8 && adb shell pidof $PKG && break
+  sleep 10; $UI anr
+done
+echo "pid: $(adb shell pidof $PKG)"
+sleep 40
 adb emu geo fix 29.3955 40.7735 || true
 $UI anr
 $UI shot 01-karsilama

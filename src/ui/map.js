@@ -74,7 +74,7 @@ export function initMap() {
   let liveTimer = null;
   map.on('moveend', () => {
     if (resultItems.length) renderResultMarkers();
-    if (map.getZoom() >= 13) {
+    if (map.getZoom() >= 13.8) {
       clearTimeout(liveTimer);
       liveTimer = setTimeout(async () => {
         const c = map.getCenter();
