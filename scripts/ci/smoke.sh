@@ -40,9 +40,17 @@ sleep 15
 $UI shot 04-harita
 $UI tap "Ana Sayfa" 10 || true
 sleep 3
-$UI tap "Beyran" 15 || $UI tap "Cıvata" 10 || true
+# ana sayfadaki büyük arama kutusu
+adb shell input tap 480 846
+sleep 2
+adb shell input text "pide"
+adb shell input keyevent 66
 sleep 12
 $UI shot 05-arama
+# sonuçtaki ilk dükkana dokun (yol tarifi / AR düğmeleri görünmeli)
+adb shell input tap 540 1700
+sleep 6
+$UI shot 06-urun
 
 timeout 60 adb logcat -d > "$OUT/logcat.txt"
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then

@@ -29,10 +29,25 @@ export function lev(a, b) {
 }
 
 // 0..1 arası benzerlik. q: arama metni, t: hedef (ikisi de normalize)
+// Türkçede baş isim sondadır: "Türk kahvesi" bir kahve, "kahve filtresi" bir filtredir.
+// Kelime, aranan kökün kendisi ya da iyelik/çoğul ekli hâli mi? (yumuşama dahil: ekmek → ekmeği)
+const EKLER = new Set(['', 'i', 'u', 'si', 'su', 'ler', 'lar', 'leri', 'lari', 'in', 'un', 'nin', 'nun']);
+function kelimeBiçimi(q, w) {
+  const kökler = [q];
+  const yumusak = { k: 'g', p: 'b', t: 'd', c: 'c' }[q[q.length - 1]];
+  if (yumusak && q.length >= 4) kökler.push(q.slice(0, -1) + yumusak);
+  return kökler.some((k) => w.startsWith(k) && EKLER.has(w.slice(k.length)));
+}
+
 export function matchScore(q, t) {
   if (!q || !t) return 0;
   if (q === t) return 1;
-  if (t.startsWith(q) && q.length >= 3) return 0.92;
+  if (q.length >= 3 && !q.includes(' ')) {
+    const tt = t.split(' ').filter((w) => w && !/\d/.test(w));
+    const i = tt.findIndex((w) => kelimeBiçimi(q, w));
+    if (i >= 0) return i === tt.length - 1 ? 0.95 : 0.86;
+  }
+  if (t.startsWith(q) && q.length >= 3) return t.length - q.length >= 4 && !t.includes(' ') ? 0.8 : 0.92; // çay → çaydanlık başka bir şey
   if (q.startsWith(t) && t.length >= 4) return 0.9; // "beyran corbasi" -> "beyran"
   const qt = q.split(' ');
   const tt = t.split(' ');

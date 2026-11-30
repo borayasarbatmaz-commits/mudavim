@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         webView = new WebView(this);
+        webView.setBackgroundColor(0xFF141B3D);
         setContentView(webView);
 
         WebSettings s = webView.getSettings();

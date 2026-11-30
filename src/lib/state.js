@@ -645,6 +645,9 @@ export function adminQueue() {
   return q;
 }
 
+// Ürün + dükkan türü başına sınıflandırma bir kez hesaplanır (kalabalık semtlerde binlerce teklif var)
+const TAX_CACHE = new Map();
+
 function recompute() {
   S.scores = computeScores(S.offers, (key) => S.offers.get(key).placeId);
   const stats = new Map();
@@ -675,7 +678,9 @@ function recompute() {
     const pr = productOf(o.productId);
     const food = isFoodProduct(pr) || !!(place && CATEGORIES[place.cat]?.food);
     const track = food ? 'food' : 'product';
-    const tax = pr.taxonomy || analyzeItem(pr.name, { productId: o.productId, placeCat: place?.cat });
+    const tk = `${o.productId}|${place?.cat || ''}`;
+    let tax = pr.taxonomy || TAX_CACHE.get(tk);
+    if (!tax) TAX_CACHE.set(tk, (tax = analyzeItem(pr.name, { productId: o.productId, placeCat: place?.cat })));
 
     let first = null;
     for (const c of o.confirms) if (!first || c.t < first.t) first = c;

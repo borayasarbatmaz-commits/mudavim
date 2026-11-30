@@ -33,10 +33,17 @@ function popularChips(limit = 7) {
     if (!p || Math.abs(p.lat - lat) > 0.03 || Math.abs(p.lon - lon) > 0.04) continue;
     count.set(o.productId, (count.get(o.productId) || 0) + o.confirms.length);
   }
-  const names = [...count].sort((a, b) => b[1] - a[1]).map(([id]) => productOf(id).name);
+  const ids = [...count].sort((a, b) => b[1] - a[1]).slice(0, limit * 2).map(([id]) => id);
   const out = [];
-  for (const n of [...names, ...DEFAULT_CHIPS]) if (!out.some((x) => norm(x) === norm(n))) out.push(n);
-  return out.slice(0, limit);
+  const seen = new Set();
+  for (const n of [...ids.map((id) => productOf(id).name), ...DEFAULT_CHIPS]) {
+    const k = norm(n);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(n);
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 function featuredTasks(limit = 4) {

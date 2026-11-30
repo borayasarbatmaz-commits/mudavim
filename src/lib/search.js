@@ -19,7 +19,7 @@ export function matchProducts(q) {
   scored.sort((a, b) => b.s - a.s);
   if (!scored.length) return [];
   const top = scored[0].s;
-  return scored.filter((x) => x.s >= top - 0.06).slice(0, 4);
+  return scored.filter((x) => x.s >= top - 0.1).slice(0, 4);
 }
 
 export function matchCategories(q) {
@@ -50,7 +50,8 @@ export function search(q, from, { sort = 'onerilen', openNow = false, track = 'a
   const placeOk = (pl) => pl && !S.closedPlaces.has(pl.id);
   const openState = (pl) => isOpenNow(pl.hours);
 
-  for (const { p } of prods) {
+  for (const { p, s: ms } of prods) {
+    const rel = (ms - prods[0].s) * 12; // aranan şeye daha az benzeyen ürün aşağıda
     if (track === 'food' && !isFoodProduct(p)) continue;
     if (track === 'product' && isFoodProduct(p)) continue;
     const have = new Set();
@@ -61,13 +62,15 @@ export function search(q, from, { sort = 'onerilen', openNow = false, track = 'a
       const d = distance(lat, lon, pl.lat, pl.lon);
       if (d > 25000) continue;
       have.add(pl.id);
+      const ci = p.cats.indexOf(pl.cat);
+      const catFit = ci < 0 ? -0.6 : -ci * 0.3; // ürünün asıl satıldığı dükkan türü önde
       const inf = offerInfo(o);
       const fresh = { fresh: 1, aging: 0.6, stale: 0.2, none: 0.5 }[inf.fresh.cls];
       const sc = inf.score?.score;
       const notes = o.confirms.map((c) => c.note).filter(Boolean);
       const vHit = vt.length ? notes.find((n) => vt.every((w) => norm(n).includes(w))) : null;
       const stockBoost = inf.stock?.count > 0 ? 0.55 : inf.stock?.count === 0 ? -0.9 : 0;
-      const rank = inf.level.lv * 1.2 * fresh + (sc ? (sc - 3.6) * 0.9 : 0) + 1.5 + stockBoost + (vHit ? 1 : 0) - 1.6 * Math.log(1 + d / 1000);
+      const rank = inf.level.lv * 1.2 * fresh + (sc ? (sc - 3.6) * 0.9 : 0) + 1.5 + stockBoost + (vHit ? 1 : 0) + rel + catFit - 1.6 * Math.log(1 + d / 1000);
       results.push({ kind: 'offer', place: pl, product: p, offer: o, inf, score: sc, d, rank, note: vHit || notes[notes.length - 1] || '', open: openState(pl) });
     }
     const season = inSeason(p, month);
@@ -76,7 +79,7 @@ export function search(q, from, { sort = 'onerilen', openNow = false, track = 'a
       const d = distance(lat, lon, pl.lat, pl.lon);
       if (d > 6500) continue;
       const ss = storeScore(pl.id)?.score;
-      const rank = 0.3 + (ss ? (ss - 3.6) * 0.4 : 0) - 1.6 * Math.log(1 + d / 1000) - (season ? 0 : 1.2) - p.cats.indexOf(pl.cat) * 0.15;
+      const rank = 0.3 + (ss ? (ss - 3.6) * 0.4 : 0) - 1.6 * Math.log(1 + d / 1000) - (season ? 0 : 1.2) - p.cats.indexOf(pl.cat) * 0.15 + rel;
       results.push({ kind: 'infer', place: pl, product: p, score: null, storeScore: ss, d, rank, season, open: openState(pl) });
     }
   }
