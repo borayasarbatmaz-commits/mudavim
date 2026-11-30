@@ -2,6 +2,7 @@ name: Android APK
 
 # Her main değişikliğinde APK derlenir ve "apk" dalına lazim.apk olarak konur.
 # Hep aynı anahtarla imzalanır; yeni sürüm eskisinin üzerine kurulur.
+# "smoke" işi aynı APK'yı Android 14 emülatöründe açar; ekran görüntüleri "apk-test" dalına gider.
 on:
   push:
     branches: [main]
@@ -13,6 +14,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/apk.yml"
+      - "scripts/ci/**"
   workflow_dispatch:
 
 permissions:
@@ -74,3 +76,47 @@ jobs:
           name: lazim-apk
           path: out/lazim.apk
           retention-days: 30
+
+  smoke:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: lazim-apk
+          path: test-apk
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Emülatörde duman testi
+        run: |
+          mkdir -p test-out
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 900 bash scripts/ci/emulator.sh > test-out/emulator-console.txt 2>&1 || echo "emulator setup failed: $?" >> test-out/emulator-console.txt
+          tail -n 20 test-out/emulator-console.txt
+          timeout 900 bash scripts/ci/smoke.sh test-apk/lazim.apk > test-out/smoke-console.txt 2>&1 || true
+          tail -n 40 test-out/smoke-console.txt
+
+      - name: Sonucu "apk-test" dalına koy
+        if: always()
+        run: |
+          mkdir -p test-out
+          cd test-out
+          git init -q -b apk-test
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Duman testi $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apk-test
