@@ -1,16 +1,17 @@
 import {
-  createIcons, Search, X, LocateFixed, HandHelping, Map as MapIcon, Trophy, User, ChevronLeft, Star, Camera, Navigation,
+  createIcons, Search, X, LocateFixed, HandHelping, Map as MapIcon, Trophy, User, ChevronLeft, ChevronRight, Star, Camera, Navigation,
   ScanEye, Check, Flag, Plus, Route, Footprints, Car, Clock, Store, ExternalLink, Info, DoorOpen, Pencil, Settings,
   ShieldCheck, Volume2, VolumeX, Image, Compass, Users, Award, Sparkles, CircleHelp, Trash2, RotateCcw, MessageCircle,
-  Crosshair, MapPin, Lock, Medal, Crown, Eye, BadgeCheck,
+  Crosshair, MapPin, Lock, Medal, Crown, Eye, BadgeCheck, Flame, Bookmark, TrendingUp, Filter, Home, Package, Zap, Globe, History, Navigation2,
 } from 'lucide';
 import { esc } from '../lib/text.js';
 import { S, userOf, progressOf } from '../lib/state.js';
 import { frameOf } from '../lib/game.js';
 
-const ICONS = { Search, X, LocateFixed, HandHelping, Map: MapIcon, Trophy, User, ChevronLeft, Star, Camera, Navigation, ScanEye, Check,
+const ICONS = { Search, X, LocateFixed, HandHelping, Map: MapIcon, Trophy, User, ChevronLeft, ChevronRight, Star, Camera, Navigation, ScanEye, Check,
   Flag, Plus, Route, Footprints, Car, Clock, Store, ExternalLink, Info, DoorOpen, Pencil, Settings, ShieldCheck, Volume2, VolumeX,
-  Image, Compass, Users, Award, Sparkles, CircleHelp, Trash2, RotateCcw, MessageCircle, Crosshair, MapPin, Lock, Medal, Crown, Eye, BadgeCheck };
+  Image, Compass, Users, Award, Sparkles, CircleHelp, Trash2, RotateCcw, MessageCircle, Crosshair, MapPin, Lock, Medal, Crown, Eye, BadgeCheck,
+  Flame, Bookmark, TrendingUp, Filter, Home, Package, Zap, Globe, History, Navigation2 };
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -137,7 +138,7 @@ export function userLine(uid) {
 export function stars(v) {
   const full = Math.round(v * 2) / 2;
   let s = '';
-  for (let i = 1; i <= 5; i++) s += full >= i ? '★' : full >= i - 0.5 ? '<span style="opacity:.5">★</span>' : '<span style="color:#d6d3d1">★</span>';
+  for (let i = 1; i <= 5; i++) s += full >= i ? '★' : full >= i - 0.5 ? '<span style="opacity:.5">★</span>' : '<span style="color:var(--surface-3)">★</span>';
   return `<span class="stars">${s}</span>`;
 }
 

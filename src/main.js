@@ -1,22 +1,29 @@
+import '@fontsource/onest/latin-400.css';
+import '@fontsource/onest/latin-ext-400.css';
+import '@fontsource/onest/latin-500.css';
+import '@fontsource/onest/latin-ext-500.css';
+import '@fontsource/onest/latin-600.css';
+import '@fontsource/onest/latin-ext-600.css';
+import '@fontsource/unbounded/latin-500.css';
+import '@fontsource/unbounded/latin-ext-500.css';
 import './styles.css';
 import { App } from './app.js';
-import { S, loadData, init, addNearbyHelp, onChange, myProgress, saveMe, saveSettings } from './lib/state.js';
+import { S, loadData, init, addNearbyHelp, onChange, myProgress, saveMe, saveSettings, syncLiveAround, allProducts } from './lib/state.js';
 import { search, matchProducts } from './lib/search.js';
-import { PRODUCTS } from './data/catalog.js';
+import { analyzeItem } from './lib/taxonomy.js';
 import { esc, norm, matchScore } from './lib/text.js';
 import { $, $$, html, icons, ic, toast, avatar, openPage, closeAllPages, syncPages, pageCount, goBack, consumePop } from './ui/dom.js';
 import { initMap, updateMe, flyTo, clearResultMarkers, setHelpMarkers, setExtraMarkers, fitTo, refreshPlaces } from './ui/map.js';
-import { initSheet, setSheet, sheetState } from './ui/sheet.js';
+import { initSheet, setSheet } from './ui/sheet.js';
+import { renderHome } from './ui/home.js';
 import { renderResults, renderPlace, renderOffer } from './ui/views.js';
 import { openConfirm, openRate, reportOffer, reportPlace, markEntrance, addPlace } from './ui/forms.js';
-import { openHelpTab, openHelpDetail, askHelp, simTick, visibleHelp } from './ui/help.js';
+import { openHelpTab, openHelpDetail, askHelp, simTick, visibleHelp, refreshHelpUi } from './ui/help.js';
 import { openProfile } from './ui/profile.js';
 import { openBoard } from './ui/board.js';
 import { startNav, navOnPos, stopNav } from './ui/nav.js';
 import { openAR, closeAR } from './ui/ar.js';
-import { startCompass, onOrient } from './ui/sensors.js';
-
-const QUICK = ['Beyran', 'Havai pizza', "12'lik cıvata", 'Klima gider borusu', 'Mavi A4', 'Fermuar', 'Erik', 'Gül buketi', 'Perde kornişi', 'Lahmacun'];
+import { startCompass, onOrient, filterGpsFix } from './ui/sensors.js';
 
 // ---- App fonksiyonları ----
 App.runSearch = (q, { keepView = false } = {}) => {
@@ -27,10 +34,11 @@ App.runSearch = (q, { keepView = false } = {}) => {
   $('#q').value = q;
   $('#qClear').hidden = false;
   $('#suggest').hidden = true;
-  $$('.chip').forEach((c) => c.classList.toggle('on', norm(c.textContent) === norm(q)));
   const from = S.pos ? [S.pos.lat, S.pos.lon] : mapCenter();
-  const res = search(q, from, { sort: App.sort, openNow: App.openNow });
+  const track = S.settings.trackFilter || 'all';
+  const res = search(q, from, { sort: App.sort, openNow: App.openNow, track });
   App.focusProduct = res.products[0]?.id || null;
+  saveSettings({ lastSearch: { q, t: Date.now(), count: res.results.length } }).catch(() => {});
   if (App.tab !== 'explore') setTab('explore', true);
   setHelpMarkers([], () => {});
   setExtraMarkers([]);
@@ -44,16 +52,21 @@ App.runSearch = (q, { keepView = false } = {}) => {
 App.openPlace = (id, opts = {}) => {
   App.sheetView = 'place';
   if (opts.product) App.focusProduct = opts.product;
-  if (App.tab !== 'explore' && App.tab !== 'help') setTab('explore', true);
+  if (App.tab !== 'explore') setTab('explore', true);
   renderPlace(id, opts);
 };
 App.openOffer = (key) => {
   App.sheetView = 'offer';
   const o = S.offers.get(key);
   if (o) App.focusProduct = o.productId;
+  if (App.tab !== 'explore') setTab('explore', true);
   renderOffer(key);
 };
-App.startNav = (p) => startNav(p, { productId: App.focusProduct });
+App.openHelpDetail = openHelpDetail;
+App.startNav = (p) => {
+  if (App.tab !== 'explore') setTab('explore', true);
+  startNav(p, { productId: App.focusProduct });
+};
 App.openAR = openAR;
 App.openConfirm = openConfirm;
 App.openRate = openRate;
@@ -62,13 +75,19 @@ App.reportPlace = reportPlace;
 App.markEntrance = markEntrance;
 App.addPlace = addPlace;
 App.askHelp = (t) => askHelp(t);
-App.setTab = (t) => setTab(t);
+App.setTab = (t, silent = false) => setTab(t, silent);
+App.syncTab = () => {
+  if (switchingTab || pageCount()) return;
+  if (App.tab === 'help' || App.tab === 'board' || App.tab === 'profile') {
+    App.tab = 'home';
+    applyTabVisual('home');
+    renderHome();
+  }
+};
 App.refreshTab = () => {
   updateHelpDot();
-  if (App.tab === 'help' && App.sheetView === 'help' && sheetState() !== 'hidden' && !pageCount()) {
-    if (App.helpDetailId) openHelpDetail(App.helpDetailId);
-    else openHelpTab();
-  }
+  refreshHelpUi();
+  if (App.tab === 'home') renderHome();
 };
 App.updateMeBtn = updateMeBtn;
 
@@ -77,12 +96,31 @@ function mapCenter() {
   return c ? [c.lat, c.lng] : S.center;
 }
 
+function applyTabVisual(t) {
+  $('#app').dataset.tab = t;
+  $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  const hv = $('#homeView');
+  if (hv) hv.hidden = t !== 'home';
+  if (t === 'explore') {
+    setTimeout(() => App.map?.resize(), 30);
+  }
+}
+
+let switchingTab = false;
 function setTab(t, silent = false) {
   App.tab = t;
-  $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
-  closeAllPages();
+  applyTabVisual(t);
+  switchingTab = true;
+  try {
+    closeAllPages();
+  } finally {
+    switchingTab = false;
+  }
   if (silent) return;
-  if (t === 'explore') {
+  if (t === 'home') {
+    setSheet('hidden');
+    renderHome();
+  } else if (t === 'explore') {
     setHelpMarkers([], () => {});
     setExtraMarkers([]);
     if (App.query) App.runSearch(App.query, { keepView: true });
@@ -98,11 +136,11 @@ function updateMeBtn() {
 
 function updateHelpDot() {
   const open = visibleHelp().filter((h) => h.u !== 'me' && h.status === 'open' && !h.answers.some((a) => a.u === 'me'));
-  const mineNew = visibleHelp().some((h) => h.u === 'me' && h.answers.some((a) => a.status === 'pending'));
+  const mineNew = visibleHelp().some((h) => (h.u === 'me' || (h.waiterIds || []).includes('me')) && h.answers.some((a) => a.status === 'pending'));
   $('#helpDot').hidden = !(open.length || mineNew);
 }
 
-// ---- arama kutusu ----
+// ---- harita arama kutusu (altında kolay arama çipi yok) ----
 function initSearch() {
   const q = $('#q');
   const sug = $('#suggest');
@@ -120,14 +158,15 @@ function initSearch() {
     }
     const items = matchProducts(q.value).map((x) => x.p).slice(0, 5);
     if (!items.length) {
-      const loose = PRODUCTS.map((p) => ({ p, s: matchScore(qn, norm(p.name)) })).filter((x) => x.s > 0.5).sort((a, b) => b.s - a.s).slice(0, 4).map((x) => x.p);
+      const loose = allProducts().map((p) => ({ p, s: matchScore(qn, norm(p.name)) })).filter((x) => x.s > 0.5).sort((a, b) => b.s - a.s).slice(0, 4).map((x) => x.p);
       items.push(...loose);
     }
     if (!items.length) {
-      sug.hidden = true;
-      return;
+      const tax = analyzeItem(q.value);
+      sug.innerHTML = `<button data-s="${esc(q.value.trim())}">${ic('search')}<span>${esc(q.value.trim())}</span><small>${esc(tax.domainName)}</small></button>`;
+    } else {
+      sug.innerHTML = items.map((p) => `<button data-s="${esc(p.name)}">${ic('search')}<span>${esc(p.name)}</span><small>${p.learned ? 'topluluk' : 'ürün'}</small></button>`).join('');
     }
-    sug.innerHTML = items.map((p) => `<button data-s="${esc(p.name)}">${ic('search')}<span>${esc(p.name)}</span><small>ürün</small></button>`).join('');
     icons(sug);
     sug.hidden = false;
     $$('[data-s]', sug).forEach((b) => (b.onclick = () => {
@@ -142,71 +181,77 @@ function initSearch() {
     App.lastResults = null;
     $('#qClear').hidden = true;
     clearResultMarkers();
-    $$('.chip').forEach((c) => c.classList.remove('on'));
     setSheet('hidden');
   };
-  $('#quickChips').innerHTML = QUICK.map((t) => `<button class="chip">${esc(t)}</button>`).join('');
-  $$('#quickChips .chip').forEach((c) => (c.onclick = () => App.runSearch(c.textContent)));
 }
 
-// ---- konum ----
+// ---- yüksek doğruluklu GPS & canlı dükkan senkronizasyonu ----
 function initGeo() {
-  if (!('geolocation' in navigator)) return toast('Bu cihazda konum yok');
+  if (!('geolocation' in navigator)) return toast('Bu cihazda konum servisi yok');
   let first = true;
   navigator.geolocation.watchPosition((p) => {
-    S.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: Date.now(), heading: p.coords.heading };
-    if (App.heading == null && p.coords.heading != null && !Number.isNaN(p.coords.heading)) App.heading = p.coords.heading;
+    S.pos = filterGpsFix(p.coords, Date.now());
+    if (App.heading == null && S.pos.heading != null) App.heading = S.pos.heading;
     updateMe();
     if (first) {
       first = false;
-      const [s, w, n, e] = S.meta.bbox;
-      const inside = S.pos.lat >= s && S.pos.lat <= n && S.pos.lon >= w && S.pos.lon <= e;
-      if (inside) flyTo(S.pos.lat, S.pos.lon, 15.5);
-      else toast('Pilot bölge Darıca–Gebze. Şu an bölge dışındasın; harita bölgeyi gösteriyor.', '', 4500);
+      saveSettings({ lastPos: [+S.pos.lat.toFixed(4), +S.pos.lon.toFixed(4)] }).catch(() => {});
+      flyTo(S.pos.lat, S.pos.lon, 15.5);
       addNearbyHelp(S.pos.lat, S.pos.lon);
       updateHelpDot();
+      syncLiveAround(S.pos.lat, S.pos.lon, { updateArea: true }).then((r) => {
+        if (r.added > 0) refreshPlaces();
+        if (App.tab === 'home') renderHome();
+      });
     }
     navOnPos();
   }, (err) => {
-    if (first) toast(err.code === 1 ? 'Konum izni verilmedi. Arama bölge merkezine göre yapılacak.' : 'Konum alınamadı', '', 4000);
-  }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+    if (first) toast(err.code === 1 ? 'Konum izni verilmedi. Haritadan istediğin bölgeyi gezebilirsin.' : 'Konum bekleniyor…', '', 3800);
+  }, { enableHighAccuracy: true, maximumAge: 1500, timeout: 20000 });
 }
 
 // ---- karşılama ----
 function onboarding() {
   if (S.settings.onboarded) return;
-  const pg = openPage('Hoş geldin', `<div class="onb"><div class="e">🫖</div><h2>Müdavim</h2>
-    <p>Dükkanı değil, <b>ürünü</b> ara. Beyran, 12'lik cıvata, mavi A4 kağıdı… Mahallende nerede olduğunu, oraya gidenler söylesin.</p></div>
-    <div class="card"><b>1. Ara</b><div class="muted" style="font-size:13.5px;margin-top:4px">Sonuçlar haritada. Teyit sayısı arttıkça pin renk değiştirir:</div>
-      <div class="legend" style="margin-top:8px"><span class="pill lv0">Tahmini</span><span class="pill lv1">Az teyitli · 1-4</span><span class="pill lv2">Teyitli · 5-50</span><span class="pill lv3">Güvenilir · 50+</span></div></div>
-    <div class="card"><b>2. Git</b><div class="muted" style="font-size:13.5px;margin-top:4px">Yol tarifi uygulamanın içinde. Dükkanı göremezsen AR ile etrafına bak, dev pin üstünde.</div></div>
-    <div class="card"><b>3. Paylaş, müdavim ol</b><div class="muted" style="font-size:13.5px;margin-top:4px">“Burada var” de, fotoğraf çek, puanla. Yardım çağrılarını çöz. XP, rozet ve unvan kazan: mekânın müdavimi, mahallenin kurdu, semtin piri.</div></div>
-    <div class="field"><label>Sana ne diyelim?</label><input id="onbNick" maxlength="24" placeholder="İsim ya da mahlas"></div>
-    <div class="banner-demo">Bu bir demo. Dükkanlar gerçek (OpenStreetMap + Foursquare/Overture), kullanıcı katkıları “demo” etiketiyle simüle. Senin katkıların sadece bu telefonda saklanır.</div>
+  const pg = openPage('Hoş geldin', `<div class="onb">
+    <img class="onb-ic" src="./icons/icon-192.png" alt="Lazım" />
+    <h2>Lazım</h2>
+    <p>Dükkanı değil, <b>ürünü</b> ara. Çevrende nerede olduğunu, stoğunu ve en iyisini gör.</p></div>
+    <div class="onb-step"><span class="n">1</span><div><b>Ürünü ara</b><span>Beyran, cıvata, mavi A4… Görenlerin bilgisiyle en yakın ve en iyi yer çıkar.</span></div></div>
+    <div class="onb-step"><span class="n">2</span><div><b>Gördüğünü ekle, ürünü puanla</b><span>Puan dükkana değil ürüne verilir. Her katkı XP kazandırır.</span></div></div>
+    <div class="onb-step"><span class="n">3</span><div><b>Bulamadığını sor</b><span>İstek aç, çevreyi bilenler yerini göstersin.</span></div></div>
+    <div class="field" style="margin-top:18px"><label>Sana ne diyelim?</label><input id="onbNick" maxlength="24" placeholder="İsim ya da mahlas"></div>
     <button class="btn primary block" id="onbGo">Başla</button>`);
   $('#onbGo', pg).onclick = async () => {
-    await saveMe({ nick: $('#onbNick', pg).value.trim() || 'Yeni müdavim' });
+    await saveMe({ nick: $('#onbNick', pg).value.trim() || 'Kaşif' });
     await saveSettings({ onboarded: true });
     updateMeBtn();
     startCompass(true);
     goBack();
+    renderHome();
   };
 }
 
 // ---- açılış ----
 async function boot() {
   try {
-    await loadData('./data/places.json');
+    await loadData();
   } catch (e) {
-    $('#bootMsg').innerHTML = `Dükkan verisi yüklenemedi.<br><small>${esc(e.message)}</small>`;
-    return;
+    console.warn('Türkiye veri dizini alınamadı, canlı harita kullanılacak', e);
   }
   await init();
+  const start = S.settings.lastPos || S.center;
+  S.center = start;
+  try {
+    await Promise.race([syncLiveAround(start[0], start[1], { radiusM: 2500 }), new Promise((r) => setTimeout(r, 5000))]);
+  } catch { /* ağ yoksa harita yine açılır */ }
   initMap();
   initSheet();
   initSearch();
   icons();
   updateMeBtn();
+  applyTabVisual('home');
+  renderHome();
   initGeo();
   startCompass(false);
   onOrient(() => {
@@ -216,8 +261,12 @@ async function boot() {
   $('#meBtn').onclick = () => setTab('profile');
   $('#fabLocate').onclick = () => {
     startCompass(true);
-    if (S.pos) flyTo(S.pos.lat, S.pos.lon, 16.5);
-    else toast('Konum bekleniyor…');
+    if (S.pos) {
+      flyTo(S.pos.lat, S.pos.lon, 16.5);
+      syncLiveAround(S.pos.lat, S.pos.lon, { updateArea: true }).then((r) => {
+        if (r.added > 0) refreshPlaces();
+      });
+    } else toast('Konum bekleniyor…');
   };
   $('#fabHelp').onclick = () => askHelp(App.query || '');
   window.addEventListener('popstate', (e) => {
@@ -225,14 +274,19 @@ async function boot() {
     const st = e.state || {};
     if (App.arOpen && !st.ar) closeAR(true);
     syncPages(st.page || 0);
-    if (!pageCount() && (App.tab === 'board' || App.tab === 'profile')) {
-      App.tab = 'explore';
-      $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === 'explore'));
+    if (!pageCount() && (App.tab === 'help' || App.tab === 'board' || App.tab === 'profile')) {
+      App.tab = 'home';
+      applyTabVisual('home');
+      renderHome();
     }
   });
+  let placesTimer = null;
   onChange(() => {
     updateMeBtn();
     updateHelpDot();
+    if (App.tab === 'home') renderHome();
+    clearTimeout(placesTimer);
+    placesTimer = setTimeout(refreshPlaces, 400);
   });
   setInterval(simTick, 4000);
   updateHelpDot();
@@ -240,7 +294,8 @@ async function boot() {
   setTimeout(() => $('#boot').remove(), 500);
   onboarding();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
-  window.__mudavim = { S, App }; // hata ayıklama
+  window.__lazim = { S, App };
+  window.__mudavim = { S, App };
 }
 
 boot();

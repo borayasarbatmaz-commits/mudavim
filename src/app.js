@@ -1,11 +1,11 @@
 // Modüller arası ortak nokta
 export const App = {
   map: null,
-  tab: 'explore',
+  tab: 'home',
   query: '',
   sort: 'onerilen',
   openNow: false,
   lastResults: null,
-  heading: null, // pusula (derece)
+  heading: null,
   navActive: false,
 };

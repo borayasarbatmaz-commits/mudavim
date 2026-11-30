@@ -1,0 +1,76 @@
+name: Android APK
+
+# Her main değişikliğinde APK derlenir ve "apk" dalına lazim.apk olarak konur.
+# Hep aynı anahtarla imzalanır; yeni sürüm eskisinin üzerine kurulur.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "android/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Web uygulamasını derle (veri APK'ya girmez, Pages'ten okunur)
+        run: |
+          npm ci
+          npm run build
+          rm -rf dist/data
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Android SDK araçları
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: APK üret ve imzala
+        env:
+          LAZIM_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          export LAZIM_VERSION_CODE=$((100 + LAZIM_VERSION_CODE))
+          mkdir -p out
+          python3 android/build_apk.py --dist dist --out out/lazim.apk
+          echo "Lazım 2.1.$LAZIM_VERSION_CODE · $(date -u +%Y-%m-%dT%H:%MZ) · ${GITHUB_SHA::7}" > out/surum.txt
+
+      - name: APK'yı "apk" dalına koy
+        run: |
+          cd out
+          rm -f *.idsig
+          git init -q -b apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "$(cat surum.txt)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lazim-apk
+          path: out/lazim.apk
+          retention-days: 30

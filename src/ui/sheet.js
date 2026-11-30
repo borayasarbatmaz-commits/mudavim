@@ -9,11 +9,7 @@ export function sheetState() {
 export function setSheet(state) {
   const sh = $('#sheet');
   sh.dataset.state = state;
-  const fabs = $('#fabs');
-  const h = window.innerHeight;
-  const lift = state === 'peek' ? 150 - 6 : state === 'half' ? h * 0.46 - 6 : state === 'full' ? h : 0;
-  fabs.style.transform = `translateY(${-Math.max(0, Math.min(lift, h * 0.6))}px)`;
-  fabs.style.opacity = state === 'full' ? '0' : '1';
+  $('#app').dataset.sheet = state;
   if (state === 'hidden' && onHide) {
     const f = onHide;
     onHide = null;

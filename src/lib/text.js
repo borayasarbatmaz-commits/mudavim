@@ -58,6 +58,22 @@ export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// Türkçe "da / de" bağlaç uyumu (ör. "Gezgin Gamze de", "Hırdavat Hakan da")
+export function daDe(word) {
+  const s = String(word || '').trim().toLocaleLowerCase('tr-TR');
+  const numMatch = s.match(/(\d+)$/);
+  if (numMatch) {
+    const n = parseInt(numMatch[1], 10);
+    const last = n % 10;
+    const tens = n % 100;
+    if (last === 0) return [10, 30, 40, 60, 90].includes(tens) ? 'da' : 'de';
+    return [1, 6, 9].includes(last) ? 'da' : 'de';
+  }
+  const vowels = s.match(/[aıoueiöüâîû]/g);
+  const lastV = vowels ? vowels[vowels.length - 1] : 'e';
+  return 'aıouâû'.includes(lastV) ? 'da' : 'de';
+}
+
 export function timeAgo(ts, now = Date.now()) {
   const d = Math.max(0, now - ts) / 1000;
   if (d < 60) return 'az önce';

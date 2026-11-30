@@ -1,0 +1,62 @@
+name: Türkiye verisi
+
+# Tüm Türkiye için OpenStreetMap + en kalabalık 20 ilde Overture (Foursquare dahil) dükkan verisi.
+# Haftada bir tazelenir; sonuç "data" dalına kareler hâlinde yazılır, ardından site yeniden yayınlanır.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/**"
+      - ".github/workflows/data.yml"
+  schedule:
+    - cron: "17 2 * * 1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Araçları kur
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q osmium-tool
+          pip install --quiet osmium overturemaps
+
+      - name: OpenStreetMap (Türkiye tamamı)
+        run: cd pipeline && python osm_turkey.py ../data_raw/osm_tr.json --pbf ../data_raw/turkey-latest.osm.pbf
+
+      - name: İl sınırları
+        run: cd pipeline && python provinces.py ../data_raw/provinces.json
+
+      - name: Overture (20 il)
+        continue-on-error: true
+        run: cd pipeline && python overture_fetch.py ../data_raw/provinces.json ../data_raw
+
+      - name: Karelere böl
+        run: |
+          rm -f data_raw/*.pbf
+          cd pipeline && python build_tiles.py ../data_raw ../data_out
+
+      - name: Veriyi "data" dalına yaz
+        run: |
+          cd data_out
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Türkiye verisi $(date -u +%Y-%m-%d)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data

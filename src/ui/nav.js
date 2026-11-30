@@ -6,7 +6,7 @@ import { catInfo } from '../data/catalog.js';
 import { distance, nearestOnLine, lineLength } from '../lib/geo.js';
 import { esc, fmtDist } from '../lib/text.js';
 import { $, ic, toast, icons } from './dom.js';
-import { setRoute } from './map.js';
+import { setRoute, fitTo } from './map.js';
 import { showSheet, setSheet } from './sheet.js';
 import { placeLabel, googleUrl } from './views.js';
 
@@ -16,6 +16,40 @@ const SERVERS = {
 };
 let N = null; // aktif yönlendirme
 let wakeLock = null;
+let navMapCleanup = null;
+
+function attachNavMapEvents() {
+  detachNavMapEvents();
+  const map = App.map;
+  if (!map) return;
+  const onUserMove = (e) => {
+    if (!e?.originalEvent || !N) return;
+    if (N.following) {
+      N.following = false;
+      map.stop();
+      syncNavControls();
+    }
+  };
+  const evs = ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'];
+  for (const ev of evs) map.on(ev, onUserMove);
+  navMapCleanup = () => {
+    for (const ev of evs) map.off(ev, onUserMove);
+  };
+}
+
+function detachNavMapEvents() {
+  if (navMapCleanup) {
+    navMapCleanup();
+    navMapCleanup = null;
+  }
+}
+
+function syncNavControls() {
+  const btn = $('#navRecenter');
+  if (!btn || !N) return;
+  btn.classList.toggle('need', !N.following);
+  btn.hidden = N.following;
+}
 
 const MOD = { left: 'sola', right: 'sağa', 'slight left': 'hafif sola', 'slight right': 'hafif sağa', 'sharp left': 'keskin sola', 'sharp right': 'keskin sağa' };
 const ARROW = { left: '↰', right: '↱', 'slight left': '↖', 'slight right': '↗', 'sharp left': '↰', 'sharp right': '↱', straight: '↑', uturn: '↶' };
@@ -83,8 +117,9 @@ export async function startNav(place, { productId = null } = {}) {
   const target = ent ? [ent.lat, ent.lon] : [place.lat, place.lon];
   const mode = S.settings.mode || 'foot';
   stopNav(true);
-  N = { place, target, mode, productId: productId || App.focusProduct || null, offRoute: 0, lastReroute: 0, spoken: new Set(), arrived: false };
+  N = { place, target, mode, productId: productId || App.focusProduct || null, offRoute: 0, lastReroute: 0, spoken: new Set(), arrived: false, following: true };
   App.navActive = true;
+  attachNavMapEvents();
   renderNavUi({ loading: true });
   await computeRoute();
   try {
@@ -116,17 +151,37 @@ async function computeRoute() {
 }
 
 function follow(first) {
-  if (!N || !S.pos) return;
-  const opts = { center: [S.pos.lon, S.pos.lat], zoom: N.mode === 'car' ? 16.5 : 17.5, duration: first ? 900 : 500, padding: { top: 140, bottom: 170, left: 0, right: 0 } };
+  if (!N || !S.pos || !N.following) return;
+  const opts = { center: [S.pos.lon, S.pos.lat], duration: first ? 750 : 450, padding: { top: 140, bottom: 195, left: 0, right: 0 } };
+  if (first) {
+    opts.zoom = N.mode === 'car' ? 16.2 : 17.2;
+    opts.pitch = 45;
+  }
   if (App.heading != null && !first) opts.bearing = App.heading;
-  if (first) opts.pitch = 45;
   App.map.easeTo(opts);
+}
+
+export function recenterNav() {
+  if (!N || !S.pos) return;
+  N.following = true;
+  syncNavControls();
+  follow(true);
+}
+
+export function overviewNav() {
+  if (!N || !N.coords?.length) return;
+  N.following = false;
+  syncNavControls();
+  const pts = N.coords.map((c) => [c[1], c[0]]);
+  if (S.pos) pts.push([S.pos.lat, S.pos.lon]);
+  App.map?.easeTo({ pitch: 0, bearing: 0, duration: 250 });
+  fitTo(pts, { top: 130, bottom: 215, left: 40, right: 40 });
 }
 
 export function navOnPos() {
   if (!N || !N.coords) return;
   update();
-  follow(false);
+  if (N && N.following) follow(false);
 }
 
 function update() {
@@ -182,6 +237,10 @@ function renderNavUi({ loading, error, ins, toNext, remaining, eta } = {}) {
     : error ? `<div class="nav-top" style="background:#991b1b"><div class="arr">⚠️</div><div><div class="d" style="font-size:18px">Rota alınamadı</div><div class="i">İnternet bağlantını kontrol et ya da Google Haritalar'da aç.</div></div></div>`
       : `<div class="nav-top"><div class="arr">${ins.arrow}</div><div style="min-width:0"><div class="d">${fmtDist(toNext)}</div><div class="i">${esc(ins.text)}</div></div></div>`;
   ui.innerHTML = `${top}
+    <div class="nav-float">
+      <button class="nav-pill" id="navOverview" title="Tüm rotayı gör">${ic('route')}<span>Rotayı gör</span></button>
+      <button class="nav-pill recenter ${N.following ? '' : 'need'}" id="navRecenter" ${N.following ? 'hidden' : ''}>${ic('locate-fixed')}<span>Ortala</span></button>
+    </div>
     <div class="nav-bottom"><div class="eta">${eta ? `<b>${eta} dk</b><span class="muted">${fmtDist(remaining)}</span>` : ''}
       <div class="modes"><button data-m="foot" class="${N.mode === 'foot' ? 'on' : ''}">${ic('footprints')}Yürü</button><button data-m="car" class="${N.mode === 'car' ? 'on' : ''}">${ic('car')}Araç</button></div></div>
       <div style="margin-top:8px;font-weight:600">${c.icon} ${esc(placeLabel(N.place))}${N.productId ? ` <span class="muted" style="font-weight:400">· ${esc(productOf(N.productId).name)}</span>` : ''}</div>
@@ -190,9 +249,12 @@ function renderNavUi({ loading, error, ins, toNext, remaining, eta } = {}) {
         ${error ? `<a class="btn" href="${googleUrl(N.place)}" target="_blank" rel="noopener">${ic('external-link')} Google</a>` : ''}
         <button class="btn dark" data-stop>Bitir</button></div></div>`;
   icons(ui);
+  $('#navRecenter', ui).onclick = () => recenterNav();
+  $('#navOverview', ui).onclick = () => overviewNav();
   ui.querySelectorAll('[data-m]').forEach((b) => (b.onclick = async () => {
     if (N.mode === b.dataset.m) return;
     N.mode = b.dataset.m;
+    N.following = true;
     await saveSettings({ mode: N.mode });
     renderNavUi({ loading: true });
     computeRoute();
@@ -229,6 +291,7 @@ function arrive() {
 
 export function stopNav(silent) {
   if (!N && silent) return;
+  detachNavMapEvents();
   N = null;
   App.navActive = false;
   setRoute(null);
@@ -236,7 +299,7 @@ export function stopNav(silent) {
   $('#navui').innerHTML = '';
   $('#tabbar').style.visibility = '';
   $('#app').classList.remove('navigating');
-  App.map?.easeTo({ pitch: 0, bearing: 0, duration: 400 });
+  App.map?.easeTo({ pitch: 20, bearing: 0, duration: 400 });
   try {
     wakeLock?.release();
   } catch { /* */ }

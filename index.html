@@ -3,32 +3,31 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#C2410C" />
+  <meta name="theme-color" content="#141B3D" />
   <meta name="robots" content="noindex" />
-  <meta name="description" content="Müdavim — aradığın ürünü mahallende bul." />
+  <meta name="description" content="Lazım — aradığın ürün ve lezzeti çevrende anında bul, stokları takip et, kaşif ol." />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <title>Müdavim</title>
+  <title>Lazım</title>
 </head>
 <body>
-  <div id="app">
+  <div id="app" data-tab="home">
     <div id="map"></div>
 
-    <header class="topbar">
+    <header class="topbar" id="mapTopbar">
       <form class="search" id="searchForm" autocomplete="off">
-        <i data-lucide="search"></i>
-        <input id="q" type="search" enterkeyhint="search" placeholder="Ne arıyorsun? beyran, cıvata, mavi A4…" />
+        <span class="search-ic" aria-hidden="true"><i data-lucide="search"></i></span>
+        <input id="q" type="search" enterkeyhint="search" placeholder="Ne lazım? beyran, cıvata, mavi A4…" />
         <button type="button" class="icon-btn clear" id="qClear" aria-label="Temizle" hidden><i data-lucide="x"></i></button>
       </form>
       <button class="avatar-btn" id="meBtn" aria-label="Profil"></button>
     </header>
-    <div class="chips" id="quickChips"></div>
     <div class="suggest" id="suggest" hidden></div>
 
     <div class="fabs" id="fabs">
       <button class="fab" id="fabLocate" aria-label="Konumum"><i data-lucide="locate-fixed"></i></button>
-      <button class="fab accent" id="fabHelp" aria-label="Yardım iste"><i data-lucide="hand-helping"></i></button>
+      <button class="fab accent" id="fabHelp" aria-label="Çağrı aç"><i data-lucide="hand-helping"></i></button>
     </div>
 
     <section class="sheet" id="sheet" data-state="hidden">
@@ -36,10 +35,13 @@
       <div class="sheet-body" id="sheetBody"></div>
     </section>
 
+    <section id="homeView" class="home-view"></section>
+
     <nav class="tabbar" id="tabbar">
-      <button data-tab="explore" class="on"><i data-lucide="map"></i><span>Keşfet</span></button>
-      <button data-tab="help"><i data-lucide="hand-helping"></i><span>Yardım</span><b class="dot" id="helpDot" hidden></b></button>
-      <button data-tab="board"><i data-lucide="trophy"></i><span>Müdavimler</span></button>
+      <button data-tab="home" class="on"><i data-lucide="home"></i><span>Ana Sayfa</span></button>
+      <button data-tab="explore"><i data-lucide="map"></i><span>Harita</span></button>
+      <button data-tab="help"><i data-lucide="hand-helping"></i><span>Çağrılar</span><b class="dot" id="helpDot" hidden></b></button>
+      <button data-tab="board"><i data-lucide="trophy"></i><span>Liderlik</span></button>
       <button data-tab="profile"><i data-lucide="user"></i><span>Profil</span></button>
     </nav>
 
@@ -48,9 +50,9 @@
     <div id="arui" hidden></div>
     <div id="toasts"></div>
     <div id="boot" class="boot">
-      <div class="boot-logo">M</div>
-      <div class="boot-title">Müdavim</div>
-      <div class="boot-sub" id="bootMsg">Mahalle yükleniyor…</div>
+      <img class="boot-ic" src="./icons/icon-192.png" alt="Lazım" />
+      <div class="boot-title">Lazım</div>
+      <div class="boot-sub" id="bootMsg">Çevrendeki dükkanlar yükleniyor…</div>
     </div>
   </div>
   <script type="module" src="./src/main.js"></script>

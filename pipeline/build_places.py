@@ -17,9 +17,31 @@ from categories import name_hint, osm_category, overture_category, strong_name
 from region import BBOX
 
 TR_MAP = str.maketrans("çğıöşüÇĞİÖŞÜâîû", "cgiosuCGIOSUaiu")
-# Overture'da sanayi bölgelerindeki şirketler ve dernekler perakende kategorilerine düşebiliyor
-NON_RETAIL = re.compile(r"(dernegi|vakfi|holding|kooperatif|anonim sirketi|\ba s$|fabrika|lojistik|insaat|muhendislik|danismanlik|okulu|koleji|kursu|\bosb\b)")
+# Overture'da sanayi bölgelerindeki şirketler, kargo, emlak, diyetisyen ve dernekler perakende kategorilerine düşebiliyor
+NON_RETAIL = re.compile(
+    r"(dernegi|vakfi|holding|kooperatif|anonim sirketi|\ba\.?s\.?$|fabrika|lojistik|logistics|"
+    r"nakliyat|nakliye|tasimacilik|\bkargo\b|sevkiyat|sevkiat|insaat|muhendislik|danismanlik|"
+    r"mimarlik|gayrimenkul|\bemlak\b|diyetisyen|beslenme|metalurji|aluminyum|demir celik|"
+    r"enjeksiyon|\bkalip\b|hidrolik|pnomatik|jenerator|forklift|\bvinc\b|\bkimya\b|kimyasallari|"
+    r"yazilim|bilisim|okulu|koleji|kursu|anaokulu|\bosb\b|uretim tesis|imalat sanayi|"
+    r"hukuk burosu|mali musavir)"
+)
+# Gerçek perakende / kamuya açık yerleri koruyan istisnalar
+RETAIL_ALLOW = re.compile(r"(kooperatif market|tarim kredi|sosyal tesis|cay bahce|totalenergies|petrol|yapi market|nalbur)")
+# OSM'de bile bariz yanlış etiketlenmiş (ör. sanayi/emlak/kargo) kayıtlar
+HARD_NON_RETAIL = re.compile(
+    r"(gayrimenkul|\bemlak\b|\bkargo\b|nakliyat|diyetisyen|beslenme|metalurji|aluminyum|"
+    r"demir celik|lojistik|logistics|enjeksiyon|uretim tesis|imalat sanayi)"
+)
 STOP = {"ltd", "sti", "san", "tic", "ve", "a.s", "as", "subesi", "sube", "magazasi", "magaza", "market", "the"}
+
+
+def is_non_retail(name, hard_only=False):
+    raw = (name or "").translate(TR_MAP).lower()
+    if RETAIL_ALLOW.search(raw):
+        return False
+    pat = HARD_NON_RETAIL if hard_only else NON_RETAIL
+    return bool(pat.search(raw) or pat.search(norm(name).replace("sirketi", " sirketi")))
 
 
 def norm(s):
@@ -78,6 +100,8 @@ def load_osm(path):
         if not cat:
             continue
         name = tags.get("name:tr") or tags.get("name") or tags.get("brand") or ""
+        if name and is_non_retail(name, hard_only=True):
+            continue
         addr = " ".join(x for x in [tags.get("addr:street"), tags.get("addr:housenumber")] if x)
         places.append({
             "id": f"o{el['type'][0]}{el['id']}",
@@ -85,6 +109,51 @@ def load_osm(path):
             "addr": addr, "hours": tags.get("opening_hours", ""), "src": 1,
         })
     return places, localities
+
+
+def overture_feature(ft):
+    """Tek bir Overture özelliğini Lazım kaydına çevirir; eşlenemezse None."""
+    pr = ft.get("properties") or {}
+    geom = ft.get("geometry") or {}
+    if geom.get("type") != "Point":
+        return None
+    lon, lat = geom["coordinates"][:2]
+    status = (pr.get("operating_status") or "").lower()
+    if "closed" in status:
+        return None
+    conf = pr.get("confidence") or 0
+    names = maybe_json(pr.get("names")) or {}
+    name = names.get("primary") if isinstance(names, dict) else None
+    if not name:
+        return None
+    cats = maybe_json(pr.get("categories")) or {}
+    primary = cats.get("primary") if isinstance(cats, dict) else None
+    basic = pr.get("basic_category")
+    tax = maybe_json(pr.get("taxonomy")) or {}
+    tax_primary = tax.get("primary") if isinstance(tax, dict) else None
+    cat = None
+    for c in (primary, tax_primary, basic):
+        cat = overture_category(c)
+        if cat:
+            break
+    if not cat:
+        return None
+    strong = strong_name(name)
+    hint = name_hint(name)
+    if strong:
+        cat = strong
+    elif hint and cat in ("restoran", "fastfood", "lokanta"):
+        cat = hint
+    addrs = maybe_json(pr.get("addresses")) or []
+    addr = addrs[0].get("freeform", "") if addrs and isinstance(addrs[0], dict) else ""
+    srcs = maybe_json(pr.get("sources")) or []
+    datasets = sorted({s.get("dataset", "") for s in srcs if isinstance(s, dict)})
+    oid = pr.get("id") or ft.get("id") or f"{lat},{lon},{name}"
+    return {
+        "id": "v" + hashlib.sha1(str(oid).encode()).hexdigest()[:10],
+        "name": name.strip(), "cat": cat, "lat": lat, "lon": lon, "addr": addr or "",
+        "hours": "", "src": 2, "conf": conf, "datasets": datasets,
+    }
 
 
 def load_overture(path):
@@ -95,47 +164,9 @@ def load_overture(path):
         js = json.load(f)
     out = []
     for ft in js.get("features", []):
-        pr = ft.get("properties") or {}
-        geom = ft.get("geometry") or {}
-        if geom.get("type") != "Point":
-            continue
-        lon, lat = geom["coordinates"][:2]
-        status = (pr.get("operating_status") or "").lower()
-        if "closed" in status:
-            continue
-        conf = pr.get("confidence") or 0
-        names = maybe_json(pr.get("names")) or {}
-        name = names.get("primary") if isinstance(names, dict) else None
-        if not name:
-            continue
-        cats = maybe_json(pr.get("categories")) or {}
-        primary = cats.get("primary") if isinstance(cats, dict) else None
-        basic = pr.get("basic_category")
-        tax = maybe_json(pr.get("taxonomy")) or {}
-        tax_primary = tax.get("primary") if isinstance(tax, dict) else None
-        cat = None
-        for c in (primary, tax_primary, basic):
-            cat = overture_category(c)
-            if cat:
-                break
-        if not cat:
-            continue
-        strong = strong_name(name)
-        hint = name_hint(name)
-        if strong:
-            cat = strong
-        elif hint and cat in ("restoran", "fastfood", "lokanta"):
-            cat = hint
-        addrs = maybe_json(pr.get("addresses")) or []
-        addr = addrs[0].get("freeform", "") if addrs and isinstance(addrs[0], dict) else ""
-        srcs = maybe_json(pr.get("sources")) or []
-        datasets = sorted({s.get("dataset", "") for s in srcs if isinstance(s, dict)})
-        oid = pr.get("id") or ft.get("id") or f"{lat},{lon},{name}"
-        out.append({
-            "id": "v" + hashlib.sha1(str(oid).encode()).hexdigest()[:10],
-            "name": name.strip(), "cat": cat, "lat": lat, "lon": lon, "addr": addr or "",
-            "hours": "", "src": 2, "conf": conf, "datasets": datasets,
-        })
+        rec = overture_feature(ft)
+        if rec:
+            out.append(rec)
     return out
 
 
@@ -169,7 +200,7 @@ def merge(osm, ov):
         if q["conf"] < 0.55:
             low += 1
             continue
-        if NON_RETAIL.search(norm(q["name"]).replace("sirketi", " sirketi")) or NON_RETAIL.search((q["name"] or "").translate(TR_MAP).lower()):
+        if is_non_retail(q["name"]):
             corp += 1
             continue
         merged.append(q)
@@ -184,14 +215,19 @@ def assign_localities(places, localities):
         return re.sub(r"\s+(mahallesi|mah\.?|köyü|belediyesi)$", "", n.strip(), flags=re.I)
 
     def dedupe(lst):
-        seen, out = set(), []
+        by_key, order = {}, []
         for l in lst:
             l = {**l, "name": clean(l["name"])}
-            k = norm(l["name"])
-            if k and k not in seen:
-                seen.add(k)
-                out.append(l)
-        return out
+            k = norm(l["name"]).replace(" ", "")
+            if not k:
+                continue
+            if k not in by_key:
+                by_key[k] = l
+                order.append(k)
+            elif " " in l["name"] and " " not in by_key[k]["name"]:
+                # "Fevzi Çakmak" gibi boşluklu doğru yazımı tercih et
+                by_key[k] = l
+        return [by_key[k] for k in order]
 
     mah = dedupe([l for l in localities if l["kind"] in ("neighbourhood", "suburb", "quarter", "village")])
     towns = dedupe([l for l in localities if l["kind"] in ("town", "city")])

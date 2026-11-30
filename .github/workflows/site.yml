@@ -1,0 +1,61 @@
+name: Siteyi yayınla
+
+# Web sürümünü ve Türkiye veri karelerini GitHub Pages'e koyar. APK da veriyi buradan okur.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Türkiye verisi"]
+    types: [completed]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Veri karelerini al
+        run: |
+          mkdir -p public/data
+          git fetch --depth 1 origin data
+          git --work-tree=public/data checkout origin/data -- .
+          if [ ! -f public/data/index.json ] && [ -f public/data/places.json ]; then
+            echo "Eski biçim veri bulundu, karelere çevriliyor"
+            python3 pipeline/legacy_to_tiles.py public/data/places.json public/data
+          fi
+          ls public/data | head
+          echo "Kare sayısı: $(ls public/data/t 2>/dev/null | wc -l)"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Derle
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

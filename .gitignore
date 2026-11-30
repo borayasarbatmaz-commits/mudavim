@@ -1,8 +1,10 @@
 node_modules/
 dist/
 data_raw/
-public/data/places.json
+data_out/
+public/data/
 tests/*_fixture.*
-tests/places_fixture.json
 *.log
+*.apk
+*.idsig
 __pycache__/
