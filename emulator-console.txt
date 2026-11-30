@@ -1,0 +1,99 @@
++ OUT=test-out
++ mkdir -p test-out
++ API=34
++ IMG='system-images;android-34;google_apis;x86_64'
++ SDK=/usr/local/lib/android/sdk
++ BIN=/usr/local/lib/android/sdk/cmdline-tools/latest/bin
++ export ANDROID_AVD_HOME=/home/runner/.android/avd
++ ANDROID_AVD_HOME=/home/runner/.android/avd
++ mkdir -p /home/runner/.android/avd
++ yes
++ /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses
+yes: standard output: Broken pipe
++ /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager 'cmdline-tools;latest'
++ NEWBIN=/usr/local/lib/android/sdk/cmdline-tools/latest/bin
++ '[' -x /usr/local/lib/android/sdk/cmdline-tools/latest-2/bin/avdmanager ']'
++ NEWBIN=/usr/local/lib/android/sdk/cmdline-tools/latest-2/bin
++ yes
++ /usr/local/lib/android/sdk/cmdline-tools/latest-2/bin/sdkmanager --licenses
+yes: standard output: Broken pipe
++ /usr/local/lib/android/sdk/cmdline-tools/latest-2/bin/sdkmanager platform-tools emulator 'system-images;android-34;google_apis;x86_64'
+WARNING: The SDK Manager CLI tool (sdkmanager) is deprecated. Android CLI will be used instead.
+The 'android' binary can also be found in the cmdline-tools directory, and 'android sdk' is the replacement for 'sdkmanager'.
+To learn more about the Android CLI and how to use it, see the documentation (https://d.android.com/tools/agents/android-cli)
+
+Downloading Android CLI...
+Unpacking embedded installation...
+
+Terms of Service and License Agreement for the Android Software Development Kit
+
+https://developer.android.com/studio/terms
+
+Google collects usage data for the Android CLI, such as commands, sub-commands, and flags used. This data does not include custom parameters or identifiable information. This information helps improve the tool and is collected in accordance with Google's Privacy Policy.
+
+https://policies.google.com/privacy
+
+Disable Android CLI metrics collection by using the --no-metrics flag.
+
+Tip: For the best experience using Android CLI with agents, we strongly recommend running android init to install the necessary skills and resources.
+Nov 30, 2026 11:40:28 AM java.util.prefs.FileSystemPreferences setupUserRoot
+INFO: Created user preferences directory.
++ /usr/local/lib/android/sdk/cmdline-tools/latest-2/bin/avdmanager create avd -n smoke -k 'system-images;android-34;google_apis;x86_64' -d pixel_6 -p /home/runner/.android/avd/smoke.avd --force
++ echo no
+Loading local repository...                                                     Warning: Observed package id 'cmdline-tools;latest' in inconsistent location '/usr/local/lib/android/sdk/cmdline-tools/latest-2' (Expected '/usr/local/lib/android/sdk/cmdline-tools/latest')
+[=========                              ] 25% Loading local repository...       Auto-selecting single ABI x86_64
++ ls -la /home/runner/.android/avd
+total 16
+drwxr-xr-x 3 runner runner 4096 Nov 30 11:40 .
+drwxr-xr-x 5 runner runner 4096 Nov 30 11:40 ..
+drwxr-xr-x 2 runner runner 4096 Nov 30 11:40 smoke.avd
+-rw-r--r-- 1 runner runner   82 Nov 30 11:40 smoke.ini
++ /usr/local/lib/android/sdk/emulator/emulator -list-avds
+smoke
++ ls -la /dev/kvm
+crw-rw-rw- 1 root kvm 10, 232 Nov 30 11:39 /dev/kvm
++ echo 'kvm check:'
+kvm check:
++ /usr/local/lib/android/sdk/emulator/emulator -accel-check
+accel:
+0
+KVM (version 12) is installed and usable.
+accel
++ export PATH=/usr/local/lib/android/sdk/platform-tools:/usr/local/lib/android/sdk/platform-tools:/opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
++ PATH=/usr/local/lib/android/sdk/platform-tools:/usr/local/lib/android/sdk/platform-tools:/opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
++ timeout 300 adb wait-for-device
++ nohup /usr/local/lib/android/sdk/emulator/emulator -avd smoke -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -memory 4096
+* daemon not running; starting now at tcp:5037
+* daemon started successfully
+++ seq 1 120
++ for i in $(seq 1 120)
+++ tr -d '\r'
+++ timeout 10 adb shell getprop sys.boot_completed
++ '[' '' = 1 ']'
++ sleep 5
++ for i in $(seq 1 120)
+++ timeout 10 adb shell getprop sys.boot_completed
+++ tr -d '\r'
++ '[' '' = 1 ']'
++ sleep 5
++ for i in $(seq 1 120)
+++ timeout 10 adb shell getprop sys.boot_completed
+++ tr -d '\r'
++ '[' '' = 1 ']'
++ sleep 5
++ for i in $(seq 1 120)
+++ timeout 10 adb shell getprop sys.boot_completed
+++ tr -d '\r'
++ '[' '' = 1 ']'
++ sleep 5
++ for i in $(seq 1 120)
+++ timeout 10 adb shell getprop sys.boot_completed
+++ tr -d '\r'
++ '[' 1 = 1 ']'
++ break
++ adb shell getprop sys.boot_completed
+1
++ adb shell input keyevent 82
++ sleep 10
++ echo 'emulator ready'
+emulator ready

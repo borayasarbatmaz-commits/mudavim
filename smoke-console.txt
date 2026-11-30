@@ -1,0 +1,32 @@
+Performing Streamed Install
+Success
+OK
+dismissed ANR dialog
+dismissed ANR dialog
+Starting: Intent { cmp=com.lazim.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.lazim.app/.MainActivity
+TotalTime: 1200
+WaitTime: 1207
+Complete
+5839
+pid: 5839
+OK
+dismissed ANR dialog
+shot 01-karsilama
+dismissed ANR dialog
+tapped 'Başla' at (540, 2128)
+dismissed ANR dialog
+shot 02-ana-sayfa
+dismissed ANR dialog
+shot 03-gorevler
+dismissed ANR dialog
+tapped 'Harita' at (332, 2247)
+dismissed ANR dialog
+shot 04-harita
+dismissed ANR dialog
+tapped 'Ana Sayfa' at (122, 2247)
+shot 05-arama
+shot 06-urun
+smoke result: pass
